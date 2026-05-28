@@ -11,11 +11,9 @@ Only use on systems you own or have explicit permission to test.
 import os
 import sys
 import platform
-import sqlite3
 import json
 from pathlib import Path
 from datetime import datetime
-import base64
 import subprocess
 
 class CredentialTester:
@@ -154,12 +152,13 @@ class CredentialTester:
                     text=True,
                     timeout=5
                 )
-                profiles = [line.split(":")[1].strip() for line in result.stdout.split("\n")
+                profiles = [line.split(":", 1)[1].strip() for line in result.stdout.split("\n")
                            if "All User Profile" in line]
 
                 print(f"  [*] Found {len(profiles)} WiFi profiles")
                 for profile in profiles[:5]:  # Limit to first 5
                     print(f"      - {profile}")
+                    passwords.append(profile)
                     self.results["findings"].append({
                         "location": "WiFi Profile",
                         "profile": profile,
@@ -177,6 +176,12 @@ class CredentialTester:
                     print(f"  [*] Found {len(connections)} NetworkManager connections")
                     for conn in connections[:5]:
                         print(f"      - {conn.name}")
+                        passwords.append(conn.name)
+                        self.results["findings"].append({
+                            "location": "WiFi Profile",
+                            "profile": conn.name,
+                            "note": "NetworkManager connection file"
+                        })
                 except PermissionError:
                     print("  [-] Permission denied (requires root)")
 
@@ -192,28 +197,30 @@ class CredentialTester:
         ]
 
         sensitive_commands = ['password', 'token', 'api_key', 'secret', 'curl', 'wget', 'ssh']
-        found_entries = []
+        all_entries = []
 
         for hist_file in history_files:
             if hist_file.exists():
                 try:
+                    file_entries = []
                     with open(hist_file, 'r', errors='ignore') as f:
                         lines = f.readlines()
                         for line in lines[-100:]:  # Check last 100 commands
                             if any(pattern in line.lower() for pattern in sensitive_commands):
-                                found_entries.append(line.strip()[:80])
+                                file_entries.append(line.strip()[:80])
 
-                    if found_entries:
-                        print(f"  [!] Found {len(found_entries)} potentially sensitive commands in {hist_file.name}")
+                    if file_entries:
+                        print(f"  [!] Found {len(file_entries)} potentially sensitive commands in {hist_file.name}")
                         self.results["findings"].append({
                             "location": "Shell History",
                             "file": str(hist_file),
-                            "count": len(found_entries)
+                            "count": len(file_entries)
                         })
+                        all_entries.extend(file_entries)
                 except Exception as e:
                     print(f"  [-] Error reading {hist_file}: {e}")
 
-        return found_entries
+        return all_entries
 
     def save_results(self):
         """Save test results to file"""
