@@ -19,7 +19,7 @@ import subprocess
 class CredentialTester:
     def __init__(self, output_dir="./test_results"):
         self.output_dir = Path(output_dir)
-        self.output_dir.mkdir(exist_ok=True)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
         self.results = {
             "timestamp": datetime.now().isoformat(),
             "system": platform.system(),
@@ -224,7 +224,7 @@ class CredentialTester:
 
     def save_results(self):
         """Save test results to file"""
-        output_file = self.output_dir / f"credential_test_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+        output_file = self.output_dir / f"credential_test_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.json"
         with open(output_file, 'w') as f:
             json.dump(self.results, f, indent=2)
 
@@ -240,7 +240,11 @@ class CredentialTester:
         print("Use only on systems you own for educational purposes.")
         print("="*60)
 
-        response = input("\nContinue? (yes/no): ")
+        try:
+            response = input("\nContinue? (yes/no): ")
+        except EOFError:
+            print("\nNo input available. Aborted.")
+            return
         if response.lower() != 'yes':
             print("Aborted.")
             return
