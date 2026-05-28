@@ -9,6 +9,7 @@ Only use on systems you own or have explicit permission to test.
 """
 
 import os
+import re
 import sys
 import platform
 import json
@@ -97,10 +98,23 @@ class CredentialTester:
         print("\n[*] Checking for SSH keys...")
         ssh_dir = Path.home() / ".ssh"
         found_keys = []
+        # Files in ~/.ssh that are never private keys
+        skip_names = {"known_hosts", "known_hosts_old", "authorized_keys", "config"}
 
         if ssh_dir.exists():
-            for key_file in ssh_dir.glob("id_*"):
-                if key_file.is_file() and not key_file.name.endswith('.pub'):
+            # Detect private keys by their PEM header rather than relying on the
+            # "id_*" naming convention, so keys with custom filenames are caught.
+            for key_file in ssh_dir.iterdir():
+                if not key_file.is_file():
+                    continue
+                if key_file.name.endswith('.pub') or key_file.name in skip_names:
+                    continue
+                try:
+                    with open(key_file, 'r', errors='ignore') as f:
+                        first_line = f.readline()
+                except OSError:
+                    continue
+                if "PRIVATE KEY" in first_line:
                     found_keys.append(str(key_file))
                     print(f"  [!] Found private key: {key_file}")
                     self.results["findings"].append({
@@ -152,8 +166,13 @@ class CredentialTester:
                     text=True,
                     timeout=5
                 )
-                profiles = [line.split(":", 1)[1].strip() for line in result.stdout.split("\n")
-                           if "All User Profile" in line]
+                # Profile entries are indented "<label> : <name>" lines. Matching
+                # the structure rather than the English label "All User Profile"
+                # keeps this working on localized Windows installations.
+                profile_pattern = re.compile(r"^\s+.*?:\s*(.+?)\s*$")
+                profiles = [match.group(1) for match in
+                            (profile_pattern.match(line) for line in result.stdout.split("\n"))
+                            if match]
 
                 print(f"  [*] Found {len(profiles)} WiFi profiles")
                 for profile in profiles[:5]:  # Limit to first 5
